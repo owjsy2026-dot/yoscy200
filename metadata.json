@@ -1,0 +1,6 @@
+{
+  "name": "YNOVA STORE - المحاسبة الخاصة",
+  "description": "نظام محاسبة خاص ومحمي بكلمة سر لإدارة إيرادات ومصاريف وأرباح متجر ينوفا ستور (ynovastore.com) مع تقارير مالية وتصدير CSV/ZIP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

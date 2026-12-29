@@ -1,0 +1,231 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private business configuration and currency preferences for the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Owner display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "businessName": {
+          "type": "string",
+          "description": "Store or business name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "websiteUrl": {
+          "type": "string",
+          "description": "Primary website URL.",
+          "maxLength": 160
+        },
+        "defaultCurrency": {
+          "type": "string",
+          "description": "Preferred dashboard display currency.",
+          "enum": ["USD", "SYP"]
+        },
+        "exchangeRate": {
+          "type": "number",
+          "description": "Configured SYP per 1 USD exchange rate."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "businessName",
+        "websiteUrl",
+        "defaultCurrency",
+        "exchangeRate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VaultSecurity": {
+      "title": "Vault Security",
+      "description": "Salted PBKDF2-SHA256 hash of the owner's private accounting vault password.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "passwordHash": {
+          "type": "string",
+          "description": "Hex-encoded PBKDF2-SHA256 password hash.",
+          "minLength": 64,
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "salt": {
+          "type": "string",
+          "description": "Hex-encoded random salt.",
+          "minLength": 32,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "iterations": {
+          "type": "number",
+          "description": "PBKDF2 iteration count."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the vault password was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the vault password was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "passwordHash",
+        "salt",
+        "iterations",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AccountingEntry": {
+      "title": "Accounting Entry",
+      "description": "A single income or expense ledger entry for YNOVA STORE.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Transaction direction.",
+          "enum": ["income", "expense"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Short entry description.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number",
+          "description": "Original transaction amount."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Original currency code.",
+          "enum": ["USD", "SYP"]
+        },
+        "exchangeRate": {
+          "type": "number",
+          "description": "SYP per 1 USD exchange rate recorded with the entry."
+        },
+        "amountUsd": {
+          "type": "number",
+          "description": "Normalized USD equivalent amount."
+        },
+        "category": {
+          "type": "string",
+          "description": "Store accounting category.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Payment channel used.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "party": {
+          "type": "string",
+          "description": "Supplier, agent, or customer name.",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "description": "Settlement status.",
+          "enum": ["completed", "pending"]
+        },
+        "date": {
+          "type": "string",
+          "description": "Transaction calendar date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional additional accounting notes.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of entry creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last entry modification."
+        }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "title",
+        "amount",
+        "currency",
+        "exchangeRate",
+        "amountUsd",
+        "category",
+        "paymentMethod",
+        "party",
+        "status",
+        "date",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/info": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Stores the private profile and currency preferences for the authenticated owner."
+    },
+    "/users/{userId}/vault/security": {
+      "schema": { "$ref": "#/entities/VaultSecurity" },
+      "description": "Stores the salted PBKDF2-SHA256 hash of the owner's private accounting vault password."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/AccountingEntry" },
+      "description": "Stores all private income and expense accounting entries belonging to the owner."
+    }
+  }
+}

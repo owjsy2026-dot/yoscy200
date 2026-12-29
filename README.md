@@ -1,11 +1,39 @@
-<div align="center">
+# YNOVA STORE — نظام المحاسبة الخاصة
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+تطبيق محاسبة مالي خاص ومحمي بكلمة سر لإدارة إيرادات ومصاريف وأرباح متجر **YNOVA STORE** (`https://ynovastore.com/`).
 
-  <h1>Built with AI Studio</h2>
+## المميزات الأساسية
+- **حماية مزدوجة:** تسجيل دخول بحساب Google عبر Firebase + كلمة سر خاصة للخزينة (مشفرة بـ `PBKDF2-SHA256` مع Salt عشوائي).
+- **إدارة الإيرادات والمصاريف:** تسجيل المبيعات، شحن الألعاب، البطاقات الرقمية، خدمات السوشيال ميديا، عمولات الوكلاء، تكاليف الموردين، والإعلانات.
+- **عملتان متزامنتان (USD / SYP):** إدخال العمليات بالدولار أو الليرة السورية مع سعر صرف قابل للتعديل، وعرض الإحصائيات وصافي الربح بالعملتين.
+- **تقارير ورسوم بيانية تفاعلية:** مقارنة شهرية ويومية للإيرادات والمصاريف وصافي الربح، وتوزيع حسب الفئات.
+- **كشف الوكلاء والموردين:** تجميع تلقائي لإجمالي المبالغ المدفوعة والمقبوضة والمعلقة لكل طرف.
+- **تصدير البيانات والمشروع:** تصدير السجل كـ `CSV` (متوافق مع Excel والعربية) أو `JSON`، وتحميل كامل الكود المصدري بصيغة `ZIP`.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## طريقة التشغيل محلياً
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+```bash
+npm install
+npm run dev
+```
 
-</div>
+ثم افتح المتصفح على: `http://localhost:3000`
+
+## طريقة رفع المشروع إلى GitHub
+
+1. أنشئ مستودعاً جديداً (New Repository) في حسابك على GitHub (يُفضل جعله **Private** لحماية إعداداتك).
+2. فك الضغط عن ملف `ynova-accounting-app.zip`.
+3. نفّذ الأوامر التالية داخل مجلد المشروع:
+
+```bash
+git init
+git add .
+git commit -m "Initial commit: YNOVA STORE private accounting app"
+git branch -M main
+git remote add origin https://github.com/USERNAME/REPO_NAME.git
+git push -u origin main
+```
+
+## ملاحظة حول إعدادات Firebase
+- تأكد من إضافة النطاق (Domain) الجديد الذي ستستضيف عليه التطبيق داخل قائمة **Authorized Domains** في إعدادات Firebase Authentication.
+- راجع ملف `firestore.rules` وقم بنشره على مشروع Firebase الخاص بك لضمان عزل البيانات لكل مستخدم.
