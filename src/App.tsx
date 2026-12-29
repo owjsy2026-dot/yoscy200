@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   BarChart3,
   BookOpen,
   ExternalLink,
   Lock,
-  LogOut,
   Menu,
   Moon,
   Plus,
@@ -14,24 +12,25 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { auth, googleProvider } from './lib/firebase';
+import { BRAND_IMAGES } from './lib/brandAssets';
 import { createVaultHash, verifyVaultPassword } from './lib/crypto';
 import {
-  createAccountingEntry,
-  createUserProfile,
-  createVaultSecurity,
-  deleteAccountingEntry,
-  getUserProfile,
-  getVaultSecurity,
-  subscribeToEntries,
-  toggleAccountingEntryStatus,
-  updateAccountingEntry,
-  updateUserProfile,
-  updateVaultSecurity,
-} from './lib/firestoreService';
+  createLocalEntry,
+  DEFAULT_PROFILE,
+  deleteLocalEntry,
+  loadEntries,
+  loadProfile,
+  loadVaultSecurity,
+  parseImportedEntriesJson,
+  persistEntries,
+  resetAllLocalData,
+  saveProfile,
+  saveVaultSecurity,
+  toggleLocalEntryStatus,
+  updateLocalEntry,
+} from './lib/storage';
 import {
   AccountingEntry,
-  BRAND_IMAGES,
   CurrencyCode,
   EntryInput,
   EntryStatus,
@@ -63,27 +62,22 @@ const NAV_ITEMS: { id: NavSection; label: string; icon: typeof BarChart3 }[] = [
 ];
 
 export default function App() {
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
+  const [vaultSecurity, setVaultSecurity] = useState<VaultSecurity | null>(() => loadVaultSecurity());
+  const [vaultUnlocked, setVaultUnlocked] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [vaultSecurity, setVaultSecurity] = useState<VaultSecurity | null>(null);
-  const [vaultStateLoading, setVaultStateLoading] = useState(false);
-  const [vaultUnlocked, setVaultUnlocked] = useState(false);
-
   const [entries, setEntries] = useState<AccountingEntry[]>([]);
-  const [entriesLoading, setEntriesLoading] = useState(true);
 
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [period, setPeriod] = useState<FilterPeriod>('this_month');
-  const [displayCurrency, setDisplayCurrency] = useState<CurrencyCode>('USD');
+  const [displayCurrency, setDisplayCurrency] = useState<CurrencyCode>(() => loadProfile().defaultCurrency);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('ynova_theme') === 'dark';
+      return window.localStorage.getItem('ynova_theme') === 'dark';
     } catch {
       return false;
     }
@@ -100,13 +94,12 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [emblemFailed, setEmblemFailed] = useState(false);
 
-  // Sync Tailwind dark mode class
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
     try {
-      localStorage.setItem('ynova_theme', darkMode ? 'dark' : 'light');
+      window.localStorage.setItem('ynova_theme', darkMode ? 'dark' : 'light');
     } catch {
-      // ignore storage errors
+      // Ignore storage errors.
     }
   }, [darkMode]);
 
@@ -120,96 +113,14 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Listen to Firebase Auth state
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthError(null);
-      setVaultUnlocked(false);
-      setEntries([]);
-
-      if (!nextUser) {
-        setProfile(null);
-        setVaultSecurity(null);
-        setEntriesLoading(false);
-        setAuthReady(true);
-        return;
-      }
-
-      setVaultStateLoading(true);
-      try {
-        const [loadedProfile, loadedVault] = await Promise.all([
-          getUserProfile(nextUser.uid),
-          getVaultSecurity(nextUser.uid),
-        ]);
-
-        const finalProfile =
-          loadedProfile ||
-          (await createUserProfile(nextUser.uid, nextUser.displayName || 'المالك'));
-
-        setProfile(finalProfile);
-        setDisplayCurrency(finalProfile.defaultCurrency);
-        setVaultSecurity(loadedVault);
-      } catch (err) {
-        console.error('Failed loading user vault metadata:', err);
-        setAuthError('تعذر الاتصال بقاعدة البيانات. يرجى المحاولة مرة أخرى.');
-      } finally {
-        setVaultStateLoading(false);
-        setAuthReady(true);
-      }
-    });
-    return unsub;
-  }, []);
-
-  // Subscribe to entries only once authenticated AND vault is unlocked
-  const uid = user?.uid;
-  useEffect(() => {
-    if (!authReady || !uid || !vaultUnlocked) return;
-    setEntriesLoading(true);
-    const unsub = subscribeToEntries(
-      uid,
-      (items) => {
-        setEntries(items);
-        setEntriesLoading(false);
-      },
-      (err) => {
-        setEntriesLoading(false);
-        notify(
-          err.message.includes('Quota exceeded')
-            ? 'تم تجاوز الحد اليومي لقاعدة البيانات.'
-            : 'تعذر تحديث قائمة العمليات.',
-          'error',
-        );
-      },
-    );
-    return unsub;
-  }, [authReady, uid, vaultUnlocked, notify]);
-
-  async function handleGoogleSignIn() {
-    setAuthLoading(true);
-    setAuthError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'auth/popup-closed-by-user') {
-        setAuthError('تم إغلاق نافذة تسجيل الدخول قبل الإكمال.');
-      } else {
-        setAuthError('تعذر تسجيل الدخول عبر Google. حاول مرة أخرى.');
-      }
-    } finally {
-      setAuthLoading(false);
-    }
-  }
-
   async function handleSetupPassword(password: string) {
-    if (!user) return;
     setAuthLoading(true);
     setAuthError(null);
     try {
       const hashed = await createVaultHash(password);
-      const saved = await createVaultSecurity(user.uid, hashed);
+      const saved = saveVaultSecurity(hashed);
       setVaultSecurity(saved);
+      setEntries(loadEntries());
       setVaultUnlocked(true);
       notify('تم تفعيل كلمة سر الخزينة بنجاح.');
     } catch (err) {
@@ -234,6 +145,7 @@ export default function App() {
         setAuthError('كلمة السر غير صحيحة. يرجى المحاولة مجدداً.');
         return;
       }
+      setEntries(loadEntries());
       setVaultUnlocked(true);
     } catch {
       setAuthError('حدث خطأ أثناء التحقق من كلمة السر.');
@@ -242,18 +154,22 @@ export default function App() {
     }
   }
 
-  async function handleSignOut() {
-    await signOut(auth);
-    setVaultUnlocked(false);
-    setEntries([]);
-    setActiveSection('overview');
-  }
-
   function handleLockVault() {
     setVaultUnlocked(false);
     setEntries([]);
     setAuthError(null);
     setMobileMenuOpen(false);
+  }
+
+  function handleResetVault() {
+    resetAllLocalData();
+    setVaultSecurity(null);
+    setVaultUnlocked(false);
+    setEntries([]);
+    setProfile(DEFAULT_PROFILE);
+    setDisplayCurrency(DEFAULT_PROFILE.defaultCurrency);
+    setAuthError(null);
+    setActiveSection('overview');
   }
 
   function openAddEntry(type: EntryType = 'income') {
@@ -269,14 +185,13 @@ export default function App() {
   }
 
   async function handleSaveEntry(input: EntryInput, existingId?: string) {
-    if (!user) return;
     setSavingEntry(true);
     try {
       if (existingId) {
-        await updateAccountingEntry(user.uid, existingId, input);
+        setEntries((prev) => updateLocalEntry(prev, existingId, input));
         notify('تم تحديث العملية المالية بنجاح.');
       } else {
-        await createAccountingEntry(user.uid, input);
+        setEntries((prev) => createLocalEntry(prev, input));
         notify('تمت إضافة العملية المالية بنجاح.');
       }
     } finally {
@@ -284,25 +199,18 @@ export default function App() {
     }
   }
 
-  async function handleToggleStatus(entry: AccountingEntry, next: EntryStatus) {
-    if (!user) return;
-    try {
-      await toggleAccountingEntryStatus(user.uid, entry.id, next);
-      notify(next === 'completed' ? 'تم تمييز العملية كمكتملة.' : 'تم تحويل العملية إلى معلقة.');
-    } catch {
-      notify('تعذر تغيير حالة العملية.', 'error');
-    }
+  function handleToggleStatus(entry: AccountingEntry, next: EntryStatus) {
+    setEntries((prev) => toggleLocalEntryStatus(prev, entry.id, next));
+    notify(next === 'completed' ? 'تم تمييز العملية كمكتملة.' : 'تم تحويل العملية إلى معلقة.');
   }
 
-  async function handleConfirmDelete() {
-    if (!user || !deleteTarget) return;
+  function handleConfirmDelete() {
+    if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await deleteAccountingEntry(user.uid, deleteTarget.id);
+      setEntries((prev) => deleteLocalEntry(prev, deleteTarget.id));
       setDeleteTarget(null);
       notify('تم حذف القيد المالي.');
-    } catch {
-      notify('تعذر حذف القيد المالي.', 'error');
     } finally {
       setDeleting(false);
     }
@@ -315,21 +223,13 @@ export default function App() {
     defaultCurrency: CurrencyCode;
     exchangeRate: number;
   }) {
-    if (!user) return;
-    await updateUserProfile(user.uid, data);
-    setProfile((prev) =>
-      prev
-        ? { ...prev, ...data }
-        : {
-            ownerId: user.uid,
-            ...data,
-          },
-    );
-    setDisplayCurrency(data.defaultCurrency);
+    const updated = saveProfile(data);
+    setProfile(updated);
+    setDisplayCurrency(updated.defaultCurrency);
   }
 
   async function handleChangePassword(currentPassword: string, newPassword: string) {
-    if (!user || !vaultSecurity) return;
+    if (!vaultSecurity) return;
     const valid = await verifyVaultPassword(
       currentPassword,
       vaultSecurity.passwordHash,
@@ -340,51 +240,30 @@ export default function App() {
       throw new Error('كلمة السر الحالية غير صحيحة.');
     }
     const nextHash = await createVaultHash(newPassword);
-    await updateVaultSecurity(user.uid, nextHash);
-    setVaultSecurity((prev) => (prev ? { ...prev, ...nextHash } : null));
+    const saved = saveVaultSecurity(nextHash);
+    setVaultSecurity(saved);
   }
 
-  // Initial loading screen
-  if (!authReady || vaultStateLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F6F7F9] dark:bg-[#0B0F14]">
-        <div className="text-center space-y-3">
-          <div className="w-8 h-8 mx-auto border-2 border-emerald-700 border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            جارٍ تجهيز خزينة المحاسبة...
-          </p>
-        </div>
-      </div>
-    );
+  async function handleImportJson(fileText: string) {
+    const imported = parseImportedEntriesJson(fileText);
+    const mergedMap = new Map<string, AccountingEntry>();
+    for (const item of entries) mergedMap.set(item.id, item);
+    for (const item of imported) mergedMap.set(item.id, item);
+    const saved = persistEntries(Array.from(mergedMap.values()));
+    setEntries(saved);
+    notify(`تم استيراد ${imported.length} عملية بنجاح.`);
   }
 
-  // Gate 1: Sign-in | Gate 2: Vault Password Setup or Unlock
-  if (!user) {
-    return (
-      <AuthGate
-        mode="sign_in"
-        user={null}
-        loading={authLoading}
-        error={authError}
-        onGoogleSignIn={handleGoogleSignIn}
-        onSetupPassword={handleSetupPassword}
-        onUnlockPassword={handleUnlockPassword}
-        onSignOut={handleSignOut}
-      />
-    );
-  }
-
+  // Direct password vault gate (no Google Sign-In required)
   if (!vaultSecurity) {
     return (
       <AuthGate
         mode="setup_password"
-        user={user}
         loading={authLoading}
         error={authError}
-        onGoogleSignIn={handleGoogleSignIn}
         onSetupPassword={handleSetupPassword}
         onUnlockPassword={handleUnlockPassword}
-        onSignOut={handleSignOut}
+        onResetVault={handleResetVault}
       />
     );
   }
@@ -393,26 +272,23 @@ export default function App() {
     return (
       <AuthGate
         mode="unlock_password"
-        user={user}
         loading={authLoading}
         error={authError}
-        onGoogleSignIn={handleGoogleSignIn}
         onSetupPassword={handleSetupPassword}
         onUnlockPassword={handleUnlockPassword}
-        onSignOut={handleSignOut}
+        onResetVault={handleResetVault}
       />
     );
   }
 
-  const exchangeRate = profile?.exchangeRate || FIELD_LIMITS.DEFAULT_EXCHANGE_RATE;
-  const businessName = profile?.businessName || 'YNOVA STORE';
+  const exchangeRate = profile.exchangeRate || FIELD_LIMITS.DEFAULT_EXCHANGE_RATE;
+  const businessName = profile.businessName || 'YNOVA STORE';
   const currentNavLabel = NAV_ITEMS.find((item) => item.id === activeSection)?.label || '';
 
   return (
     <div className="min-h-screen flex bg-[#F6F7F9] dark:bg-[#0B0F14] text-slate-900 dark:text-slate-100">
       {/* Desktop Sidebar (RTL right side) */}
       <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-white dark:bg-[#111820] border-l border-slate-200 dark:border-slate-800 sticky top-0 h-screen">
-        {/* Brand */}
         <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-200 dark:border-slate-800">
           {!emblemFailed ? (
             <img
@@ -432,7 +308,6 @@ export default function App() {
           </span>
         </div>
 
-        {/* Navigation */}
         <nav className="flex-1 p-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -455,10 +330,9 @@ export default function App() {
           })}
         </nav>
 
-        {/* Bottom Utility Links */}
         <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-1">
           <a
-            href={profile?.websiteUrl || 'https://ynovastore.com/'}
+            href={profile.websiteUrl || 'https://ynovastore.com/'}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-lg transition-colors"
@@ -474,15 +348,6 @@ export default function App() {
           >
             <Lock className="w-3.5 h-3.5 shrink-0" />
             قفل الخزينة الآن
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors whitespace-nowrap"
-          >
-            <LogOut className="w-3.5 h-3.5 shrink-0" />
-            تسجيل خروج
           </button>
         </div>
       </aside>
@@ -541,14 +406,6 @@ export default function App() {
                 <Lock className="w-4 h-4" />
                 قفل الخزينة
               </button>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg"
-              >
-                <LogOut className="w-4 h-4" />
-                تسجيل خروج
-              </button>
             </div>
           </aside>
         </div>
@@ -556,7 +413,6 @@ export default function App() {
 
       {/* Main Viewport */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar */}
         <header className="h-16 sticky top-0 z-30 bg-white/95 dark:bg-[#111820]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -579,7 +435,6 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {/* Currency toggle */}
             <div className="flex items-center p-0.5 bg-slate-100 dark:bg-[#0B0F14] border border-slate-200 dark:border-slate-800 rounded-lg">
               {(['USD', 'SYP'] as const).map((code) => (
                 <button
@@ -597,7 +452,6 @@ export default function App() {
               ))}
             </div>
 
-            {/* Theme toggle */}
             <button
               type="button"
               onClick={() => setDarkMode((prev) => !prev)}
@@ -607,7 +461,6 @@ export default function App() {
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {/* Primary CTA */}
             <button
               type="button"
               onClick={() => openAddEntry('income')}
@@ -619,12 +472,11 @@ export default function App() {
           </div>
         </header>
 
-        {/* Page Content */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
           {activeSection === 'overview' && (
             <OverviewView
               entries={entries}
-              loading={entriesLoading}
+              loading={false}
               displayCurrency={displayCurrency}
               exchangeRate={exchangeRate}
               period={period}
@@ -657,19 +509,19 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'settings' && profile && (
+          {activeSection === 'settings' && (
             <SettingsExportView
               profile={profile}
               entries={entries}
               onSaveProfile={handleSaveProfile}
               onChangePassword={handleChangePassword}
+              onImportJson={handleImportJson}
               onNotify={notify}
             />
           )}
         </main>
       </div>
 
-      {/* Create / Edit Entry Modal */}
       <EntryModal
         open={modalOpen}
         editingEntry={editingEntry}
@@ -681,7 +533,6 @@ export default function App() {
         onSave={handleSaveEntry}
       />
 
-      {/* Delete Confirmation Modal */}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="حذف القيد المالي"
@@ -696,7 +547,6 @@ export default function App() {
         onCancel={() => setDeleteTarget(null)}
       />
 
-      {/* Subtle Toast Notification */}
       {toast && (
         <div
           role="status"

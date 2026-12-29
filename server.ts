@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express, { Request, Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import JSZip from 'jszip';
@@ -27,7 +27,7 @@ const EXPORT_ROOT_FILES = [
   'vite.config.ts',
 ];
 
-const EXPORT_DIRS = ['src'];
+const EXPORT_DIRS = ['src', '.github'];
 
 const IGNORED_NAMES = new Set([
   'node_modules',
@@ -97,18 +97,20 @@ async function startServer() {
     }
   });
 
-  if (!IS_PROD) {
+  const distDir = path.join(ROOT_DIR, 'dist');
+  const distIndex = path.join(distDir, 'index.html');
+
+  if (IS_PROD && fs.existsSync(distIndex)) {
+    app.use(express.static(distDir));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(distIndex);
+    });
+  } else {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
-    const distDir = path.join(ROOT_DIR, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
   }
 
   app.listen(PORT, '0.0.0.0', () => {

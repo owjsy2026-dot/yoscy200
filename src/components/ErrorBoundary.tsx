@@ -4,10 +4,11 @@ import { AlertTriangle, RotateCcw } from 'lucide-react';
 interface State {
   hasError: boolean;
   message: string;
+  detail: string;
 }
 
 export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
-  state: State = { hasError: false, message: '' };
+  state: State = { hasError: false, message: '', detail: '' };
 
   static getDerivedStateFromError(error: Error): State {
     let message = 'حدث خطأ غير متوقع أثناء تشغيل التطبيق.';
@@ -16,7 +17,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     } else if (error.message.includes('Missing or insufficient permissions')) {
       message = 'لا تملك صلاحية الوصول إلى هذه البيانات. يرجى تسجيل الدخول بحسابك الصحيح.';
     }
-    return { hasError: true, message };
+    return { hasError: true, message, detail: error.message };
   }
 
   componentDidCatch(error: Error) {
@@ -45,6 +46,19 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
               <RotateCcw className="w-4 h-4" />
               إعادة تحميل الصفحة
             </button>
+            {this.state.detail && (
+              <details className="mt-5 text-right text-xs text-slate-500 dark:text-slate-400">
+                <summary className="cursor-pointer select-none hover:text-slate-700 dark:hover:text-slate-200">
+                  تفاصيل فنية
+                </summary>
+                <pre
+                  dir="ltr"
+                  className="mt-2 p-2.5 rounded-lg bg-slate-50 dark:bg-[#0B0F14] border border-slate-200 dark:border-slate-800 overflow-x-auto text-[11px] font-mono text-left whitespace-pre-wrap break-all"
+                >
+                  {this.state.detail}
+                </pre>
+              </details>
+            )}
           </div>
         </div>
       );

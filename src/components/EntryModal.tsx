@@ -12,7 +12,7 @@ import {
   PAYMENT_METHODS,
 } from '../types';
 import { formatAmount, todayIsoDate } from '../lib/format';
-import { computeAmountUsd } from '../lib/firestoreService';
+import { computeAmountUsd } from '../lib/storage';
 
 interface EntryModalProps {
   open: boolean;

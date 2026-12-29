@@ -91,8 +91,3 @@ export const PAYMENT_METHODS = [
   'محفظة داخلية',
   'نقدي (كاش)',
 ] as const;
-
-export const BRAND_IMAGES = {
-  backdrop: '/src/assets/images/ynova_vault_backdrop_1798567131417.jpg',
-  emblem: '/src/assets/images/ynova_brand_mark_1798567131581.jpg',
-} as const;
